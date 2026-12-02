@@ -364,7 +364,7 @@
   const worldState = worldPanel.querySelector("#world-state");
   const worldBody = worldPanel.querySelector("#world-body");
   const wishInput = worldPanel.querySelector("#world-wish-text");
-  const areaNames = { room: "小屋", farm: "农场", garden: "花园", pond: "池塘" };
+  const areaNames = { room: "小屋", farm: "农场", garden: "花园", pond: "池塘", away: "出门中" };
   const phaseNames = { morning: "清晨", day: "白天", dusk: "黄昏", night: "夜晚" };
   const activityNames = { market: "在集市买卖", outing: "出门了", idle: "休息", explore: "散步", plant: "播种", water: "浇水", harvest: "收获", fertilize: "施肥", fishing: "钓鱼", cook: "煮饭", brew: "泡茶", feed: "照顾鱼缸", decorate: "插花" };
   const itemNames = { "rice-bowl": "白米饭", bran: "米糠", bait: "普通鱼饵", "bait-pro": "高级鱼饵", "bait-glow": "夜光鱼饵", fishmeal: "鱼肥", compost: "有机肥", "flower-tea": "花茶" };
@@ -419,9 +419,27 @@
   function renderStatus() {
     const w = lastWorld; if (!w || flashing) return;
     const mode = w.autonomous ? (activityNames[w.activity] || "忙着") : "歇息中，" + time(w.restUntil) + " 后继续";
-    worldState.textContent = `${phaseNames[w.phase] || ""} · ${areaNames[w.location]} · ${mode}｜🐚 ${w.shells} 贝壳 · 仓库 ${w.warehouse.length}/${w.warehouseLimit} · 图鉴 ${w.codex.found}/${w.codex.total}`;
+    const hunger = Math.round(w.hunger ?? 100), thirst = Math.round(w.thirst ?? 100);
+    const mood = hunger < 30 ? "🍚 饿了" : thirst < 30 ? "🍵 渴了" : "";
+    worldState.textContent = `${phaseNames[w.phase] || ""} · ${areaNames[w.location]} · ${mode}｜🍙 饱食 ${hunger}/100 · 💧 解渴 ${thirst}/100${mood ? "（" + mood + "）" : ""}｜🐚 ${w.shells} 贝壳 · 仓库 ${w.warehouse.length}/${w.warehouseLimit} · 图鉴 ${w.codex.found}/${w.codex.total}`;
   }
-  function plotRow(p, slot, t) {
+  const plotLevelText = lv => lv > 0 ? `Lv.${lv}` : "Lv.0";
+  const plotLevelTip = lv => `土地等级 Lv.${lv}：生长速度 +${Math.round(lv * 15)}%，出大果/高星概率 +${Math.round(lv * 6)}%`;
+  // 0 级灰，1-5 级依次橙黄绿青紫（不用红色，红字在土框上看不清）。
+  const LEVEL_COLORS = ["#8a94a6", "#e0762e", "#c2921b", "#4a9a4a", "#2f8f9e", "#7a5cc0"];
+  const levelColor = lv => LEVEL_COLORS[Math.max(0, Math.min(LEVEL_COLORS.length - 1, lv))];
+  const levelStyle = (node, lv) => {
+    const c = levelColor(lv);
+    node.style.color = c;
+    node.style.borderColor = c;
+    node.style.background = "#fffdf7f0";
+    return node;
+  };
+  function plotRow(p, slot, t, area) {
+    const lv = (lastWorld?.[area + "Levels"] || [])[slot] || 0;
+    const badge = el("span", { className: "world-level" + (lv > 0 ? " up" : ""), textContent: plotLevelText(lv) });
+    badge.title = plotLevelTip(lv);
+    levelStyle(badge, lv);
     let text;
     if (!p) text = `${slot + 1}号 · 空地`;
     else {
@@ -429,7 +447,7 @@
       text = `${slot + 1}号 ${p.name} · ` + (p.ready ? (p.overripe ? "过熟了，等她来收" : "成熟啦，等她来收") : p.thirsty ? `第${p.stage + 1}段 · 口渴，等她来浇` : `第${p.stage + 1}段 · 还差 ${mins(p.stageEndsAt - t)}`) + (tags ? " · " + tags : "");
     }
     const bar = el("span", { className: "world-bar" }); bar.style.setProperty("--p", String(p ? p.progress : 0));
-    return el("div", { className: "world-plot" }, el("span", { className: "world-label" }, el("span", { textContent: text }), bar));
+    return el("div", { className: "world-plot" }, badge, el("span", { className: "world-label" }, el("span", { textContent: text }), bar));
   }
   function describeStep(s) {
     const what = s.species ? speciesName(s.species) : s.item ? (s.item.startsWith("seed:") ? speciesName(s.item.slice(5)) + "种子" : itemNames[s.item] || s.item) : "";
@@ -457,8 +475,8 @@
       textContent: `${o.done ? "✅ " : "· "}${speciesName(o.species)} ×${o.count}${o.minGrade ? "（" + gradeName(o.minGrade) + "以上）" : ""} → ${o.reward} 贝壳` })));
     const market = w.market.length ? el("p", { className: "dsh-note", textContent: "今日行情高：" + w.market.slice(0, 4).map(m => m.name + " ×" + m.factor).join("、") }) : null;
     return [plan, wishes, crave ? el("p", { className: "world-crave", textContent: "惦记：" + crave }) : null,
-      el("h3", { textContent: "农场" }), ...w.farm.map((p, i) => plotRow(p, i, t)),
-      el("h3", { textContent: "花园" }), ...w.garden.map((p, i) => plotRow(p, i, t)),
+      el("h3", { textContent: "农场" }), ...w.farm.map((p, i) => plotRow(p, i, t, "farm")),
+      el("h3", { textContent: "花园" }), ...w.garden.map((p, i) => plotRow(p, i, t, "garden")),
       el("h3", { textContent: "池塘" }), el("p", { textContent: pondText }), orders, market];
   }
   const gradeStars = { s: 1, m: 3, l: 4, xl: 5 };
@@ -655,8 +673,19 @@
     }
     else Object.assign(bed.style, { left: P(spot.center[0]), top: P(spot.center[1]) });
     group.append(bed);
-    if (!built) { bed.title = "还没开垦"; return group; }
-    if (!p) { bed.title = (slot + 1) + "号 · 空地"; return group; }
+    const lv = (lastWorld?.[area + "Levels"] || [])[slot] || 0;
+    const lvlTag = el("span", { className: "scene-level" + (lv > 0 ? " up" : ""), textContent: "Lv." + lv });
+    lvlTag.title = plotLevelTip(lv);
+    levelStyle(lvlTag, lv);
+    // 钉在每块地的左下角内侧：贴着泥土靠下的空处，不挡作物茎叶、不跑出地块。
+    // z-index 固定压在地块之上、作物和小人之下（它们按脚底深度算 400+）——人走到地前面时，
+    // 标签会被角色挡住而不是浮在她身上。
+    if (spot.soil) Object.assign(lvlTag.style, { left: P(spot.soil[0] + 0.028), top: P(spot.soil[3] - 0.020) });
+    else Object.assign(lvlTag.style, { left: P(spot.center[0]), top: P(spot.center[1] - 0.06) });
+    lvlTag.style.zIndex = "5";
+    group.append(lvlTag);
+    if (!built) { bed.title = "还没开垦"; lvlTag.remove(); return group; }
+    if (!p) { bed.title = (slot + 1) + "号 · 空地 · " + plotLevelTip(lv); return group; }
     const flower = area === "garden";
     const names = p.stage === 0 && !p.ready ? [flower ? "flower-stage-1" : "crop-stage-1"]
       : p.stage === 1 && !p.ready ? [p.species + "-stage-2", flower ? "flower-stage-1" : "crop-stage-1"]
@@ -668,7 +697,7 @@
     group.append(plant);
     const overlay = p.ready ? (p.overripe ? "overlay-overripe" : "overlay-ready") : p.thirsty ? "overlay-thirsty" : p.fertilizer ? "overlay-fertilized" : "";
     if (overlay) { const badge = placeSprite(img([overlay], "scene-overlay"), [spot.center[0] + 0.03, spot.center[1] + 0.03 - h], [0.5, 1], 0.05, 1); badge.style.zIndex = depth(1.5); group.append(badge); }
-    bed.title = `${slot + 1}号 ${p.name} · ${p.ready ? "成熟啦" : p.thirsty ? "口渴，等她来浇" : "第" + (p.stage + 1) + "段"}`;
+    bed.title = `${slot + 1}号 ${p.name} · ${p.ready ? "成熟啦" : p.thirsty ? "口渴，等她来浇" : "第" + (p.stage + 1) + "段"} · ${plotLevelTip(lv)}`;
     return group;
   }
   // Sprites in the field and at the pond are layered by how far down the scene their feet are: lower is nearer.

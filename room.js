@@ -558,6 +558,6 @@ setInterval(() => {
   if (actor.state === "sleep" && (phase === "night" || Date.now() < asleepUntil)) return;
   const options = phase === "night" ? ["tea", "read", "window", "sleep", "roam"] :
     phase === "morning" ? ["stretch", "rice", "tea", "window", "water", "choosebook", "roam"] :
-    ["walk", "roam", "tour", "choosebook", "computer", "rice", "rice", "tea", "snack", "stretch", "window", "feed", "water", "dance"];
+    ["walk", "roam", "tour", "choosebook", "computer", "rice", "tea", "snack", "stretch", "window", "feed", "water", "dance"];
   perform(options[Math.floor(Math.random() * options.length)], false);
 }, 35000);
